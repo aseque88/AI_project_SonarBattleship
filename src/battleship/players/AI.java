@@ -9,6 +9,7 @@ import battleship.engine.Placement;
 
 import java.util.List;
 import java.util.Random;
+import java.util.ArrayList;
 
 /**
  * YOUR AI. This is the only file you must complete. Your whole AI must be contained in this class: you may add
@@ -17,10 +18,11 @@ import java.util.Random;
  */
 public final class AI {
 
+    // constantes
     private static final double GAGNE = 9999; // Il faut juste un nombre plus grand que EVAL (>24)
     private static final double PERDU = -9999; // Il faut juste un nombre plus petit que EVAL (<-5)
     private static final long CLOCK = 3000; // 3 secondes par action en ms
-
+    private static final int DEPTH = 1; // nombre d'attaques anticipées (higher is better, but slower)
     private static final boolean PIRECAS = true; //AND node, true = worst case, false = expectation
 
     /**
@@ -43,7 +45,24 @@ public final class AI {
      *         by view.myBoard.getMoves(attack) to add a silent move
      */
     public Action findNextMove(GameView view, BeliefState beliefState, BeliefState opponentBeliefState) {
-        // TODO: replace this by your AND-OR search
+        
+        List<BeliefState> path = new ArrayList<>();
+        path.add(beliefState);
+
+        Action best = null;
+        double bestValue = PERDU;
+
+        for (Action a : beliefState.getAttacks()) {
+            double v = andSearch(beliefState, a, path, DEPTH);
+
+            if (v > bestValue || best == null) {
+                best = a;
+                bestValue = v;
+            }
+        }
+        return best;
+
+
         return Action.fire(0, 0);
     }
 
@@ -100,14 +119,15 @@ public final class AI {
                 pire = Math.min(pire, v);
                 expectation += r.getProbability(i)*v;
             }
+
+            if (PIRECAS) {
+                return pire;
+            }
+            else {
+                return expectation;
+            }
         }
         
-        if (PIRECAS) {
-            return pire;
-        }
-        else {
-            return expectation;
-        }
 
         Result r = beliefState.extendsBeliefState(a); //results(s,a)
 
