@@ -1,11 +1,13 @@
 package battleship.players;
 
 import battleship.belief.BeliefState;
+import battleship.belief.Result;
 import battleship.engine.Action;
 import battleship.engine.Config;
 import battleship.engine.GameView;
 import battleship.engine.Placement;
 
+import java.util.List;
 import java.util.Random;
 
 /**
@@ -14,6 +16,10 @@ import java.util.Random;
  * game.
  */
 public final class AI {
+
+    private static final double GAGNE = 9999; // Il faut juste un nombre plus grand que EVAL (>24)
+    private static final double PERDU = -9999; // Il faut juste un nombre plus petit que EVAL (<-5)
+    private static final long CLOCK = 3000; // 3 secondes par action en ms
 
     /**
      * Chooses where to place your boats at the beginning of a game (your fleet and your sonar boat).
@@ -37,5 +43,76 @@ public final class AI {
     public Action findNextMove(GameView view, BeliefState beliefState, BeliefState opponentBeliefState) {
         // TODO: replace this by your AND-OR search
         return Action.fire(0, 0);
+    }
+
+    /** or search implementation 
+     * 
+     * @param beliefState
+     * @param path
+     * @param depth
+     * 
+     * @return
+    */
+    private double orSearch(BeliefState beliefState, List<BeliefState> path, int depth) {
+
+        if (beliefState.isWon()) {
+            return GAGNE + beliefState.getScore();
+        }
+
+        if (path.contains(beliefState)) {
+            return PERDU;
+        }
+
+        if (depth == 0) {
+            return eval(beliefState.getScore(), beliefState.getNbrOfStates());
+        }
+
+        path.add(beliefState);
+        double best = PERDU;
+        for (Action a : beliefState.getAttacks()) {
+            best = Math.max(best, andSearch(beliefState, a, path, depth));
+        }
+        path.remove(path.size()-1);
+
+        return best;
+    }
+
+    private double andSearch(BeliefState beliefState, Action a, List<BeliefState> path, int depth) {
+        
+        double pire = GAGNE;
+        double expectation = 0;
+
+        // résultat rapide
+        if (depth == 1) {
+            Result r = beliefState.extendsBeliefStateFast(a);
+
+            for (int i=0; i<r.size(); i++) {
+                double v;
+                if (r.isWon(i)) {
+                    v = GAGNE;
+                }
+                else {
+                    v = eval(r.getScore(i), r.getNbrOfStates(i));
+                }
+
+                pire = Math.min(pire, v);
+                expectation += r.getProbability(i)*v;
+            }
+            if (.......;;;;) {
+                return pire;
+            }
+            else {
+                return expectation;
+            }
+
+            ............;;;
+
+        }
+    }
+
+
+
+    private static double eval(int score, double nState) {
+        switch ()
     }
 }
