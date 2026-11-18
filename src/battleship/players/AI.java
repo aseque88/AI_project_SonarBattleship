@@ -21,6 +21,8 @@ public final class AI {
     private static final double PERDU = -9999; // Il faut juste un nombre plus petit que EVAL (<-5)
     private static final long CLOCK = 3000; // 3 secondes par action en ms
 
+    private static final boolean PIRECAS = true; //AND node, true = worst case, false = expectation
+
     /**
      * Chooses where to place your boats at the beginning of a game (your fleet and your sonar boat).
      * By default they are placed at random; you may change this.
@@ -98,14 +100,40 @@ public final class AI {
                 pire = Math.min(pire, v);
                 expectation += r.getProbability(i)*v;
             }
-            if (.......;;;;) {
-                return pire;
-            }
-            else {
-                return expectation;
+        }
+        
+        if (PIRECAS) {
+            return pire;
+        }
+        else {
+            return expectation;
+        }
+
+        Result r = beliefState.extendsBeliefState(a); //results(s,a)
+
+        for (int i=0; i<r.size(); i++) {
+            BeliefState s = r.getBeliefState(i);
+
+            if (!s.isWon()) { // l'adversaire peut déplacer un bateau
+                s = s.predict();
             }
 
-            ............;;;
+            double v = orSearch(s, path, depth-1);
+
+            if (v == PERDU) {
+                return PERDU;
+            }
+
+            pire = Math.min(v, pire);
+            expectation += r.getProbability(i)*v;
+        }
+        
+        if (PIRECAS) {
+            return pire;
+        }
+        else {
+            return expectation;
+        }
 
         }
     }
@@ -113,6 +141,6 @@ public final class AI {
 
 
     private static double eval(int score, double nState) {
-        switch ()
+        switch () // on utilise plusieurs fonctions d'évaluation et les benchmarker
     }
 }
