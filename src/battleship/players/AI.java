@@ -25,6 +25,15 @@ public final class AI {
     private static final int DEPTH = 1; // nombre d'attaques anticipées (higher is better, but slower)
     private static final boolean PIRECAS = true; //AND node, true = worst case, false = expectation
 
+    private enum Eval {
+        SCORE, // juste le score
+        INFO // théorie de l'information
+    }
+
+    // la fonction d'évalutation qu'on utilise
+    private static final Eval EVAL = Eval.SCORE;
+
+
     /**
      * Chooses where to place your boats at the beginning of a game (your fleet and your sonar boat).
      * By default they are placed at random; you may change this.
@@ -61,9 +70,6 @@ public final class AI {
             }
         }
         return best;
-
-
-        return Action.fire(0, 0);
     }
 
     /** or search implementation 
@@ -74,23 +80,24 @@ public final class AI {
      * 
      * @return
     */
+    // H_MINIMAX(s,d) quand PLAYER(s) = MAX, je choisis mon attaque
     private double orSearch(BeliefState beliefState, List<BeliefState> path, int depth) {
 
-        if (beliefState.isWon()) {
-            return GAGNE + beliefState.getScore();
+        if (beliefState.isWon()) { // état terminal, la partie est gagnée
+            return GAGNE;
         }
 
-        if (path.contains(beliefState)) {
+        if (path.contains(beliefState)) { // diapo AND-OR, déjà sur le chemin, échec
             return PERDU;
         }
 
-        if (depth == 0) {
-            return eval(beliefState.getScore(), beliefState.getNbrOfStates());
+        if (depth == 0) { // CUTOFF_TEST(s, d)
+            return eval(beliefState.getScore(), beliefState.getNbrOfStates()); // EVAL(s)
         }
 
         path.add(beliefState);
         double best = PERDU;
-        for (Action a : beliefState.getAttacks()) {
+        for (Action a : beliefState.getAttacks()) { // max sur a dans ACTIONS(s)
             best = Math.max(best, andSearch(beliefState, a, path, depth));
         }
         path.remove(path.size()-1);
@@ -98,69 +105,73 @@ public final class AI {
         return best;
     }
 
+    // H_MINIMAX(RESULT(s,a), d+1) quand PLAYER = MIN, la valeur de l'attaque a, sur tous ses percepts
     private double andSearch(BeliefState beliefState, Action a, List<BeliefState> path, int depth) {
-        
-        double pire = GAGNE;
-        double expectation = 0;
 
-        // résultat rapide
+        double pire = GAGNE; // le minimum part du plus grand nombre possible
+        double expectation = 0; // la somme part de 0
+
+        // CUTOFF_TEST, les fils sont à la profondeur limite, on les évalue avec le résultat rapide
         if (depth == 1) {
             Result r = beliefState.extendsBeliefStateFast(a);
 
-            for (int i=0; i<r.size(); i++) {
+            for (int i=0; i<r.size(); i++) { // pour chaque percept i
                 double v;
-                if (r.isWon(i)) {
+                if (r.isWon(i)) { // état terminal, la partie est gagnée
                     v = GAGNE;
                 }
                 else {
-                    v = eval(r.getScore(i), r.getNbrOfStates(i));
+                    v = eval(r.getScore(i), r.getNbrOfStates(i)); // EVAL(s_i)
                 }
 
-                pire = Math.min(pire, v);
-                expectation += r.getProbability(i)*v;
+                pire = Math.min(pire, v); // min sur les percepts
+                expectation += r.getProbability(i)*v; // ou espérance, somme des p_i*v_i
             }
 
             if (PIRECAS) {
-                return pire;
+                return pire; // ligne MIN de la diapo
             }
             else {
-                return expectation;
+                return expectation; // expectiminimax, noeud de hasard
             }
         }
-        
 
-        Result r = beliefState.extendsBeliefState(a); //results(s,a)
+        Result r = beliefState.extendsBeliefState(a); // RESULT(s,a) un état de croyance par percept
 
-        for (int i=0; i<r.size(); i++) {
+        for (int i=0; i<r.size(); i++) { // pour chaque percept i
             BeliefState s = r.getBeliefState(i);
 
-            if (!s.isWon()) { // l'adversaire peut déplacer un bateau
+            if (!s.isWon()) { // tour de l'adversaire, il peut déplacer un bateau
                 s = s.predict();
             }
 
-            double v = orSearch(s, path, depth-1);
+            double v = orSearch(s, path, depth-1); // H_MINIMAX(RESULT(s,a), d+1)
 
-            if (v == PERDU) {
+            if (v == PERDU) { // diapo AND-OR, si plan_i = échec
                 return PERDU;
             }
 
-            pire = Math.min(v, pire);
-            expectation += r.getProbability(i)*v;
+            pire = Math.min(v, pire); // min sur les percepts
+            expectation += r.getProbability(i)*v; // ou espérance, somme des p_i*v_i
         }
-        
         if (PIRECAS) {
-            return pire;
+            return pire; // ligne MIN de la diapo
         }
         else {
-            return expectation;
-        }
-
+            return expectation; // expectiminimax, noeud de hasard
         }
     }
-
 
 
     private static double eval(int score, double nState) {
-        switch () // on utilise plusieurs fonctions d'évaluation et les benchmarker
+        switch (EVAL) { // on utilise plusieurs fonctions d'évaluation et les benchmarker
+            case SCORE:
+                return score;
+            case INFO: // -log2(nState)
+                return -(Math.log(Math.max(1,nState))/Math.log(2));
+            default:
+                return 0;
+        }
     }
+
 }
