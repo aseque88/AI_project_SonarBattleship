@@ -27,11 +27,13 @@ public final class AI {
 
     private enum Eval {
         SCORE, // juste le score
-        INFO // théorie de l'information
+        INFO, // théorie de l'information
+        ENTROPIE, // shannon entropy
+        SCORESUPERMIX // un super mix des deux
     }
 
     // la fonction d'évalutation qu'on utilise
-    private static final Eval EVAL = Eval.SCORE;
+    private static final Eval EVAL = Eval.ENTROPIE;
 
 
     /**
@@ -110,6 +112,7 @@ public final class AI {
 
         double pire = GAGNE; // le minimum part du plus grand nombre possible
         double expectation = 0; // la somme part de 0
+        double entropie = 0; // H = - la somme des p_i*log2(p_i)
 
         // CUTOFF_TEST, les fils sont à la profondeur limite, on les évalue avec le résultat rapide
         if (depth == 1) {
@@ -126,6 +129,13 @@ public final class AI {
 
                 pire = Math.min(pire, v); // min sur les percepts
                 expectation += r.getProbability(i)*v; // ou espérance, somme des p_i*v_i
+
+                double p = r.getProbability(i);
+                entropie = entropie - p*log2(p);
+            }
+
+            if (EVAL == Eval.ENTROPIE) {
+                return entropie;
             }
 
             if (PIRECAS) {
@@ -162,13 +172,18 @@ public final class AI {
         }
     }
 
+    // helper function pour log2
+    private static double log2(double x) {
+        return Math.log(x)/Math.log(2);
+    }
+
 
     private static double eval(int score, double nState) {
         switch (EVAL) { // on utilise plusieurs fonctions d'évaluation et les benchmarker
             case SCORE:
                 return score;
-            case INFO: // -log2(nState)
-                return -(Math.log(Math.max(1,nState))/Math.log(2));
+            case INFO:
+                return -log2(nState);
             default:
                 return 0;
         }
