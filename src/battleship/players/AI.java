@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Random;
 import java.util.ArrayList;
 
+import battleship.engine.Knowledge;
+
 /**
  * YOUR AI. This is the only file you must complete. Your whole AI must be contained in this class: you may add
  * fields, methods and nested classes to it, but no other class outside it. A new AI object is created for each
@@ -19,21 +21,27 @@ import java.util.ArrayList;
 public final class AI {
 
     // constantes
-    private static final double GAGNE = 9999; // Il faut juste un nombre plus grand que EVAL (>24)
-    private static final double PERDU = -9999; // Il faut juste un nombre plus petit que EVAL (<-5)
-    private static final long CLOCK = 3000; // 3 secondes par action en ms
+    private static final double GAGNE = 999999; // Il faut juste un nombre plus grand que EVAL (>24)
+    private static final double PERDU = -999999; // Il faut juste un nombre plus petit que EVAL (<-5)
     private static final int DEPTH = 1; // nombre d'attaques anticipées (higher is better, but slower)
     private static final boolean PIRECAS = true; //AND node, true = worst case, false = expectation
+
+    private static final boolean NOSONAR = false; // désactive les sonar, pour essayer
+    private static final double BPP = log2(49); // bits par point, on a 49 cases, (c'est un presque un magic number)
+    private static final boolean HYBRIDE = true; // noeud AND (pire cas en CHASSE), esperence lorsqu'un bateau est touché (remplace PIRECAS)
+    private boolean pireCas = PIRECAS; // le mode du noeud AND pour la décision
+
+    private static final double SEUIL = 49*49*49; // leaves évaluées après le tour adverse, si l'incertitude vaut au plus 3 points (log2(N)/BPP <= 3)
 
     private enum Eval {
         SCORE, // juste le score
         INFO, // théorie de l'information
         ENTROPIE, // shannon entropy
-        SCORESUPERMIX // un super mix des deux
+        SUPERMIX // un super mix des deux
     }
 
     // la fonction d'évalutation qu'on utilise
-    private static final Eval EVAL = Eval.ENTROPIE;
+    private static final Eval EVAL = Eval.SUPERMIX;
 
 
     /**
@@ -55,8 +63,13 @@ public final class AI {
      * @return the action to play: an attack (e.g. one of beliefState.getAttacks()), or one of the actions returned
      *         by view.myBoard.getMoves(attack) to add a silent move
      */
+    @SuppressWarnings("unused")
     public Action findNextMove(GameView view, BeliefState beliefState, BeliefState opponentBeliefState) {
         
+        if (HYBRIDE) { // un bateau touché ne peut plus bouger donc on l'abat
+            pireCas = !bateauTouche(view);
+        }
+
         List<BeliefState> path = new ArrayList<>();
         path.add(beliefState);
 
@@ -64,6 +77,11 @@ public final class AI {
         double bestValue = PERDU;
 
         for (Action a : beliefState.getAttacks()) {
+
+            if (NOSONAR && a.type == Action.Type.SONAR) { // si jamais NOSONAR == true, ignoré si false
+                continue;
+            }
+
             double v = andSearch(beliefState, a, path, DEPTH);
 
             if (v > bestValue || best == null) {
@@ -115,7 +133,7 @@ public final class AI {
         double entropie = 0; // H = - la somme des p_i*log2(p_i)
 
         // CUTOFF_TEST, les fils sont à la profondeur limite, on les évalue avec le résultat rapide
-        if (depth == 1) {
+        if (depth == 1 && (EVAL == Eval.ENTROPIE || beliefState.getNbrOfStates() > SEUIL)) {
             Result r = beliefState.extendsBeliefStateFast(a);
 
             for (int i=0; i<r.size(); i++) { // pour chaque percept i
@@ -138,7 +156,7 @@ public final class AI {
                 return entropie;
             }
 
-            if (PIRECAS) {
+            if (pireCas) {
                 return pire; // ligne MIN de la diapo
             }
             else {
@@ -164,12 +182,29 @@ public final class AI {
             pire = Math.min(v, pire); // min sur les percepts
             expectation += r.getProbability(i)*v; // ou espérance, somme des p_i*v_i
         }
-        if (PIRECAS) {
+        if (pireCas) {
             return pire; // ligne MIN de la diapo
         }
         else {
             return expectation; // expectiminimax, noeud de hasard
         }
+    }
+
+    // true si un bateau adverse est touché mais pas coulé, donc on le coule
+    private static boolean bateauTouche(GameView view) {
+
+        Knowledge knowledge = view.knowledge();
+        for (int r=0; r<view.config.size; r++) {
+            for (int c=0; c<view.config.size; c++) {
+                if (knowledge.state(r,c) == Knowledge.HIT) {
+
+                    return true;
+
+                }
+            }
+        }
+
+        return false;
     }
 
     // helper function pour log2
@@ -184,6 +219,8 @@ public final class AI {
                 return score;
             case INFO:
                 return -log2(nState);
+            case SUPERMIX:
+                return score-log2(nState)/BPP;
             default:
                 return 0;
         }
