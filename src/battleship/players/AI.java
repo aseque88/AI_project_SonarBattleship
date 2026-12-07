@@ -12,6 +12,9 @@ import java.util.Random;
 import java.util.ArrayList;
 
 import battleship.engine.Knowledge;
+import battleship.engine.Ship;
+import battleship.engine.Board;
+
 
 /**
  * YOUR AI. This is the only file you must complete. Your whole AI must be contained in this class: you may add
@@ -33,6 +36,8 @@ public final class AI {
 
     private static final double SEUIL = 49*49*49; // leaves évaluées après le tour adverse, si l'incertitude vaut au plus 3 points (log2(N)/BPP <= 3)
 
+    private static final int ESSAIS = 1000; // placements tirés au hasard, on garde le moins soupçonné
+    
     private enum Eval {
         SCORE, // juste le score
         INFO, // théorie de l'information
@@ -49,7 +54,28 @@ public final class AI {
      * By default they are placed at random; you may change this.
      */
     public Placement placeBoats(Config cfg, Random rnd) {
-        return Placement.random(cfg, rnd);
+        double[][] prior = BeliefState.initial(cfg).getBoatProbabilities(); // ce que croit un adversaire qui n'a rien vu
+
+        Placement best = Placement.random(cfg, rnd); // au cas où aucun tirage n'est bon
+        double bestSoupcon = GAGNE;
+
+
+        for (int k=0; k<ESSAIS; k++) {
+            Placement p = Placement.random(cfg, rnd);
+            Board b = Board.fromPlacement(cfg, p);
+
+            if (!peutFuir(b)) { // chaque bateau doit pouvoir se déplacer
+                continue;
+            }
+
+
+            double s = soupcon(b, prior);
+            if (s<bestSoupcon) {
+                best = p;
+                bestSoupcon = s;
+            }
+        }
+        return best;
     }
 
     /**
@@ -89,7 +115,7 @@ public final class AI {
                 bestValue = v;
             }
         }
-        return best;
+        return deplacement(view, best, opponentBeliefState); // étape 2 : on ajoute le déplacement silencieux
     }
 
     /** or search implementation 
@@ -194,6 +220,7 @@ public final class AI {
     private static boolean bateauTouche(GameView view) {
 
         Knowledge knowledge = view.knowledge();
+
         for (int r=0; r<view.config.size; r++) {
             for (int c=0; c<view.config.size; c++) {
                 if (knowledge.state(r,c) == Knowledge.HIT) {
@@ -205,6 +232,52 @@ public final class AI {
         }
 
         return false;
+    }
+
+    // déplacement silencieux : parmi mes déplacements (sans déplacement compris)
+    // celui qui laisse mes cases là où il me soupçonne le moins
+    private static Action deplacement(GameView view, Action attaque, BeliefState opponentBeliefState) {
+        double[][] p = opponentBeliefState.getIntactBoatProbabilities(); // selon lui, la proba qu'une fusée touche chaque case
+
+        Action best = attaque;
+        double bestSoupcon = GAGNE;
+
+
+
+        for (Action m : view.myBoard.getMoves(attaque)) { // le premier : sans déplacement
+            double s = soupcon(view.myBoard.afterMove(m), p);
+            if (s < bestSoupcon) {
+                best = m;
+                bestSoupcon = s;
+            }
+        }
+        return best;
+    }
+
+    // true si chaque bateau peut se déplacer d'une case, dans un sens ou dans l'autre
+    private static boolean peutFuir(Board b) {
+        for (int i=0; i<b.boatCount(); i++) {
+            if (!b.canMove(i, 1) && !b.canMove(i, -1)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // ce que l'adversaire soupçonne de ma grille : la somme de ses probabilités sur mes cases pas encore touchées
+    private static double soupcon(Board b, double[][] p) {
+
+        double s = 0;
+        
+        for (int i=0; i<b.boatCount(); i++) {
+            Ship ship = b.boat(i);
+            for (int j=0; j<ship.length(); j++) {
+                if (!ship.isDamaged(j)) {
+                    s += p[ship.cellRow(j)][ship.cellCol(j)];
+                }
+            }
+        }
+        return s;
     }
 
     // helper function pour log2
