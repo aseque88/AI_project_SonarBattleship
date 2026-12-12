@@ -37,6 +37,8 @@ public final class AI {
     private static final double SEUIL = 49*49*49; // leaves évaluées après le tour adverse, si l'incertitude vaut au plus 3 points (log2(N)/BPP <= 3)
 
     private static final int ESSAIS = 1000; // placements tirés au hasard, on garde le moins soupçonné
+
+    private static final double N_DEPART = 12157688; // nombre d'états au tout début (toutes les grilles possibles)
     
     private enum Eval {
         SCORE, // juste le score
@@ -105,6 +107,12 @@ public final class AI {
         for (Action a : beliefState.getAttacks()) {
 
             if (NOSONAR && a.type == Action.Type.SONAR) { // si jamais NOSONAR == true, ignoré si false
+                continue;
+            }
+
+            // au premier coup, tourner ou retourner la grille ne change pas la valeur d'une attaque
+            // donc on teste juste un triangle de 10 cases : A1-D1, B2-D2, C3-D3, D4 (au lieu de 49)
+            if (beliefState.getNbrOfStates() == N_DEPART && !(a.row <= a.col && a.col <= 3)) {
                 continue;
             }
 
