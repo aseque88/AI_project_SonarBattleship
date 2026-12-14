@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * YOUR AI. Whole AI contained in this class (a new AI object is created for each game).
+ * YOUR AI V2. Whole AI contained in this class (a new AI object is created for each game).
  *
  * ATTAQUE (étape 1) : recherche AND-OR sur les états de croyance.
  *  - Noeud OR  : choix d'une attaque (missile ou sonar sur une case).
