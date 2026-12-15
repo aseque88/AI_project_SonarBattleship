@@ -340,8 +340,9 @@ public final class AI {
     private static final class WilliamTerminator {
 
         // réglages
-        private static final long BUDGET_NS = 2_000_000_000L; // 2 secondes par action max
+        private static final long BUDGET_NS = 4_067_000_000L; // 4,067 s par coup (le 67 c'est pour la blague)
         private static final long MOVE_RESERVE_NS = 400_000_000L; // 0.4 seconde par déplacement max
+        private static final long HARD_NS = 4_800_000_000L; // ça a déjà débordé de plus d'1 s sur ma machine, donc on sait jamais, à 4,8 s on arrête tout
         private static final int K_MAX = 32; // on teste les 32 attaques que le réseau préfère
         private static final int J = 8; // 8 grilles tirées au hasard pour simuler les sonars
         private static final double SONAR_EXACT = 3e4; // sous 30000 états, on calcule tous les résultats possibles du sonar
@@ -359,6 +360,12 @@ public final class AI {
                     t.setDaemon(true);
                     return t;
                 });
+        // un thread par recherche, une recherche coupée ne bloque pas la suivante
+        private static final ExecutorService SEARCH = Executors.newCachedThreadPool(r -> {
+            Thread t = new Thread(r, "ai-main");
+            t.setDaemon(true);
+            return t;
+        });
 
         private final Random rnd = new Random();
         private final List<Integer> recent = new ArrayList<>();
@@ -430,12 +437,16 @@ public final class AI {
         }
 
         // recherche and-or, le réseau évalue les feuilles au lieu d'une fonction d'évaluation écrite à la main
+        // on lance la recherche à côté, si elle n'a pas fini à 4,8 s on joue le coup de secours
         public Action findNextMove(GameView view, BeliefState b, BeliefState o) {
-            long deadline = System.nanoTime() + BUDGET_NS;
+            long start = System.nanoTime();
+            Future<Action> f = SEARCH.submit(() -> search(view, b, o, start + BUDGET_NS));
+            Action safe = fallback(b); // le coup de secours, calculé pendant qu'on attend
             try {
-                return search(view, b, o, deadline);
+                return f.get(start + HARD_NS - System.nanoTime(), TimeUnit.NANOSECONDS);
             } catch (Exception | Error e) {
-                return fallback(b);
+                f.cancel(true);
+                return safe;
             }
         }
 
